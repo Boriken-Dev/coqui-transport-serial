@@ -119,6 +119,30 @@ fn a_port_opened_by_the_path_of_a_slave_carries_frames_and_takes_its_settings() 
 }
 
 #[test]
+fn an_open_port_changes_its_speed_and_goes_on() {
+    let (master, path) = terminal();
+    let serial = Serial::open(&path).unwrap();
+    let lines = serial.lines();
+    let mut halves = serial.split().unwrap();
+    let mut settings = SerialSettings::new();
+    settings.baud_rate = 9_600;
+    settings.stop_bits = StopBits::Two;
+    lines.configure(settings).unwrap();
+
+    let termios = rustix::termios::tcgetattr(&master).unwrap();
+    assert_eq!(termios.output_speed(), 9_600);
+    assert!(
+        termios
+            .control_modes
+            .contains(rustix::termios::ControlModes::CSTOPB)
+    );
+    halves.writer.write_all(b"after").unwrap();
+    let mut got = [0_u8; 5];
+    File::from(master).read_exact(&mut got).unwrap();
+    assert_eq!(&got, b"after");
+}
+
+#[test]
 fn input_received_before_the_open_is_discarded_unless_kept() {
     for (discard, expected) in [(true, 0), (false, 7)] {
         let (master, path) = terminal();
